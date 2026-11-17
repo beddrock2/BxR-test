@@ -117,7 +117,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
 const gameCollections = [
   ['Borderlands', ['8980', '49520', '261640', '330830', '397540']],
-  ["Assassin's Creed", ['3159330', '582160', '812140', '2208920', '289650', '368500']],
+  ["Assassin's Creed", ['3159330', '582160', '812140', '2208920', '289650', '368500', '242050', '311560']],
   ['Marvel’s Spider-Man', ['1817070', '1817190']],
   ['God of War', ['1593500', '2322010']],
   ['Resident Evil', ['883710', '2050650', '1196590']],
@@ -138,30 +138,42 @@ const gameCollections = [
 ];
 
 let collectionsExitTimer;
+let pendingCollectionGame = null;
+let collectionsButtonObserver;
 
 function addCollectionsButton() {
-  const sortbar = document.querySelector('.catalog-sortbar');
-  if (!sortbar) {
-    const observer = new MutationObserver(() => {
-      if (!document.querySelector('.catalog-sortbar')) return;
-      observer.disconnect();
-      addCollectionsButton();
-    });
-    observer.observe(document.body, { childList: true, subtree: true });
-    return;
+  const ensureButton = () => {
+    const sortbar = document.querySelector('.catalog-sortbar');
+    if (!sortbar || sortbar.querySelector('.collections-trigger')) return;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'collections-trigger';
+    button.setAttribute('aria-label', 'Browse game collections');
+    button.innerHTML = '<span class="collections-trigger-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"></rect><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"></rect><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"></rect><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"></rect></svg></span><span class="collections-trigger-copy"><span>Collections</span><small>Explore game series</small></span><span class="collections-trigger-arrow" aria-hidden="true">→</span>';
+    button.addEventListener('click', () => window.location.assign('/#collections'));
+    sortbar.appendChild(button);
+  };
+
+  ensureButton();
+  if (!collectionsButtonObserver) {
+    collectionsButtonObserver = new MutationObserver(ensureButton);
+    collectionsButtonObserver.observe(document.body, { childList: true, subtree: true });
   }
-  if (sortbar.querySelector('.collections-trigger')) return;
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'collections-trigger';
-  button.setAttribute('aria-label', 'Browse game collections');
-  button.innerHTML = '<span class="collections-trigger-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"></rect><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"></rect><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"></rect><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"></rect></svg></span><span class="collections-trigger-copy"><span>Collections</span><small>Explore game series</small></span><span class="collections-trigger-arrow" aria-hidden="true">→</span>';
-  button.addEventListener('click', () => window.location.assign('/#collections'));
-  sortbar.appendChild(button);
 }
 
 function renderCollectionsPage() {
-  const isCollectionsRoute = window.location.pathname === '/collections' || window.location.hash === '#collections';
+  const collectionMatch = window.location.hash.match(/^#collection=(.+)$/);
+  let selectedCollectionName = null;
+  if (collectionMatch) {
+    try {
+      selectedCollectionName = decodeURIComponent(collectionMatch[1]);
+    } catch (error) {
+      console.error('Unable to read collection route:', error);
+    }
+  }
+  const isCollectionsRoute = window.location.pathname === '/collections'
+    || window.location.hash === '#collections'
+    || selectedCollectionName !== null;
   const content = document.querySelector('nav')?.parentElement;
   if (!content) {
     if (!isCollectionsRoute) return;
@@ -177,6 +189,10 @@ function renderCollectionsPage() {
   const page = content.querySelector('#collections-tab');
   const appView = content.querySelector('.will-change-transform');
   if (!isCollectionsRoute) {
+    if (pendingCollectionGame) {
+      if (appView) appView.style.setProperty('display', 'none');
+      return;
+    }
     if (appView) appView.style.removeProperty('display');
     if (page && !page.classList.contains('collections-tab--exit')) {
       page.classList.add('collections-tab--exit');
@@ -187,33 +203,169 @@ function renderCollectionsPage() {
   }
 
   if (appView) appView.style.setProperty('display', 'none');
-  if (page) {
-    clearTimeout(collectionsExitTimer);
-    page.classList.remove('collections-tab--exit');
+  let collectionsPage = page;
+  if (!collectionsPage) {
+    collectionsPage = document.createElement('section');
+    collectionsPage.id = 'collections-tab';
+    collectionsPage.className = 'collections-tab';
+    content.appendChild(collectionsPage);
+  }
+  clearTimeout(collectionsExitTimer);
+  collectionsPage.classList.remove('collections-tab--exit');
+
+  const collection = gameCollections.find(([name]) => name === selectedCollectionName);
+  const viewKey = collection ? `detail:${collection[0]}` : 'index';
+  if (collectionsPage.dataset.view === viewKey) return;
+  collectionsPage.dataset.view = viewKey;
+  collectionsPage.replaceChildren();
+
+  if (!collection) {
+    const intro = document.createElement('header');
+    intro.className = 'collections-intro';
+    intro.innerHTML = '<div class="collections-intro-copy"><p>LIBRARY / COLLECTIONS</p><h1>Every game in a <em>series, in one place.</em></h1><span>Browse connected games and jump back to the Download library when you are ready.</span></div><button class="collections-back" type="button">← Back to Download</button>';
+    intro.querySelector('.collections-back').addEventListener('click', () => {
+      window.location.assign('/#/download');
+    });
+    collectionsPage.appendChild(intro);
+
+    const grid = document.createElement('div');
+    grid.className = 'collections-grid';
+    gameCollections.forEach(([name, appIds], index) => {
+      const card = document.createElement('a');
+      card.className = 'collection-card';
+      card.style.animationDelay = `${index * 32}ms`;
+      card.href = `/#collection=${encodeURIComponent(name)}`;
+      const previewIds = appIds.slice(0, 3);
+      card.innerHTML = `<div class="collection-art collection-art--${previewIds.length}">${previewIds.map(id => `<i style="background-image:url('https://shared.steamstatic.com/store_item_assets/steam/apps/${id}/header.jpg')"></i>`).join('')}</div><div class="collection-copy"><h2>${name}</h2><p>${appIds.length} games <b>·</b> Browse <strong>→</strong></p></div>`;
+      grid.appendChild(card);
+    });
+    collectionsPage.appendChild(grid);
     return;
   }
 
-  const collectionsPage = document.createElement('section');
-  collectionsPage.id = 'collections-tab';
-  collectionsPage.className = 'collections-tab';
-  collectionsPage.innerHTML = '<header class="collections-intro"><div class="collections-intro-copy"><p>LIBRARY / COLLECTIONS</p><h1>Every game in a <em>series, in one place.</em></h1><span>Browse connected games and jump back to the Download library when you are ready.</span></div><button class="collections-back" type="button">← Back to Download</button></header>';
-  collectionsPage.querySelector('.collections-back').addEventListener('click', () => {
-    window.location.assign('/#/download');
-  });
-  const grid = document.createElement('div');
-  grid.className = 'collections-grid';
+  const [name, appIds] = collection;
+  const catalog = Array.isArray(window.DOWNLOAD_GAME_CATALOG) ? window.DOWNLOAD_GAME_CATALOG : [];
+  const games = appIds.map(appId => catalog.find(game => game.steamAppId === appId
+    || game.steamUrl?.match(/\/app\/(\d+)/)?.[1] === appId)).filter(Boolean);
 
-  gameCollections.forEach(([name, appIds], index) => {
-    const card = document.createElement('a');
-    card.className = 'collection-card';
-    card.style.animationDelay = `${index * 32}ms`;
-    card.href = '/download';
-    const previewIds = appIds.slice(0, 3);
-    card.innerHTML = `<div class="collection-art collection-art--${previewIds.length}">${previewIds.map(id => `<i style="background-image:url('https://shared.steamstatic.com/store_item_assets/steam/apps/${id}/header.jpg')"></i>`).join('')}</div><div class="collection-copy"><h2>${name}</h2><p>${appIds.length} games <b>·</b> Browse <strong>→</strong></p></div>`;
+  const hero = document.createElement('header');
+  hero.className = 'collection-detail-hero';
+  const heroArtwork = `https://cdn.akamai.steamstatic.com/steam/apps/${appIds[0]}/library_hero.jpg`;
+  const fallbackArtwork = `https://shared.steamstatic.com/store_item_assets/steam/apps/${appIds[0]}/header.jpg`;
+  const setHeroArtwork = image => {
+    hero.style.backgroundImage = `linear-gradient(90deg,rgba(8,8,10,.66),rgba(8,8,10,.18) 72%),linear-gradient(to bottom,transparent 35%,#0a0a0c 100%),url('${image}')`;
+  };
+  setHeroArtwork(heroArtwork);
+  const artworkProbe = new Image();
+  artworkProbe.onerror = () => setHeroArtwork(fallbackArtwork);
+  artworkProbe.src = heroArtwork;
+  const back = document.createElement('button');
+  back.type = 'button';
+  back.className = 'collection-detail-back';
+  back.textContent = '‹  All Collections';
+  back.addEventListener('click', () => { window.location.hash = '#collections'; });
+  const title = document.createElement('h1');
+  title.textContent = name;
+  const count = document.createElement('p');
+  count.textContent = `${games.length} ${games.length === 1 ? 'game' : 'games'} in this collection`;
+  const gamesHeading = document.createElement('h2');
+  gamesHeading.className = 'collection-games-heading';
+  gamesHeading.textContent = 'Games in this collection';
+  hero.append(back, title, count, gamesHeading);
+  collectionsPage.appendChild(hero);
+
+  const grid = document.createElement('div');
+  grid.className = 'collection-games-grid';
+  games.forEach((game, index) => {
+    const appId = game.steamAppId || game.steamUrl?.match(/\/app\/(\d+)/)?.[1];
+    if (!appId) return;
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'poster-card collection-game-card';
+    card.dataset.game = game.name;
+    card.style.setProperty('--cover', `url('https://cdn.akamai.steamstatic.com/steam/apps/${appId}/library_600x900.jpg')`);
+    card.style.animationDelay = `${index * 45}ms`;
+    const tag = document.createElement('span');
+    tag.className = 'tag';
+    tag.textContent = game.genre || 'PC game';
+    const cover = document.createElement('span');
+    cover.className = 'cover';
+    const copy = document.createElement('span');
+    copy.className = 'poster-copy';
+    const gameTitle = document.createElement('h2');
+    gameTitle.textContent = game.name;
+    const description = document.createElement('p');
+    description.textContent = game.description || '';
+    copy.append(gameTitle, description);
+    const action = document.createElement('span');
+    action.className = 'view-label';
+    action.textContent = 'View game →';
+    card.append(tag, cover, copy, action);
+    card.addEventListener('click', () => openCollectionGame(game.name));
     grid.appendChild(card);
   });
   collectionsPage.appendChild(grid);
-  content.appendChild(collectionsPage);
+}
+
+function openCollectionGame(gameName) {
+  pendingCollectionGame = gameName;
+  window.location.assign('/#/download');
+
+  let gameCardClicked = false;
+  let gameCardObserver;
+  let detailsObserver;
+  let openGameTimer;
+  const finishOpening = opened => {
+    if (pendingCollectionGame !== gameName) return;
+    pendingCollectionGame = null;
+    gameCardObserver?.disconnect();
+    detailsObserver?.disconnect();
+    clearTimeout(openGameTimer);
+
+    const appView = document.querySelector('.will-change-transform');
+    if (appView) appView.style.removeProperty('display');
+    const page = document.querySelector('#collections-tab');
+    if (page) {
+      page.classList.add('collections-tab--exit');
+      clearTimeout(collectionsExitTimer);
+      collectionsExitTimer = setTimeout(() => page.remove(), 650);
+    }
+    if (!opened) console.error(`Unable to open collection game details for "${gameName}"`);
+  };
+  const revealGameDetails = () => {
+    const details = document.querySelector('#download-tab #details-view');
+    const title = details?.querySelector('.hero h1')?.textContent.trim();
+    if (details && !details.classList.contains('hidden') && title === gameName) {
+      finishOpening(true);
+    }
+  };
+  const tryOpenGame = () => {
+    const appView = document.querySelector('.will-change-transform');
+    if (appView && pendingCollectionGame === gameName) {
+      appView.style.setProperty('display', 'none');
+    }
+    if (gameCardClicked) return true;
+    const gameCard = [...document.querySelectorAll('#download-tab [data-open-details]')]
+      .find(card => card.dataset.game === gameName);
+    const details = document.querySelector('#download-tab #details-view');
+    if (!appView || !gameCard || !details) return false;
+
+    gameCardClicked = true;
+    detailsObserver = new MutationObserver(revealGameDetails);
+    detailsObserver.observe(details, { attributes: true, attributeFilter: ['class'], childList: true });
+    gameCard.click();
+    revealGameDetails();
+    return true;
+  };
+
+  gameCardObserver = new MutationObserver(() => {
+    if (tryOpenGame()) {
+      gameCardObserver.disconnect();
+    }
+  });
+  gameCardObserver.observe(document.body, { childList: true, subtree: true });
+  openGameTimer = setTimeout(() => finishOpening(false), 20000);
+  if (tryOpenGame()) gameCardObserver.disconnect();
 }
 
 function addFooterOtherLinks() {
