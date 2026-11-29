@@ -99,6 +99,7 @@ document.addEventListener('DOMContentLoaded', function() {
   loadCS2Sounds();
   syncGamesThemeColor();
   addFooterOtherLinks();
+  addGameDetailsBackTransition();
   startTitlePulse();
   renderGamesTab();
   addCollectionsButton();
@@ -114,6 +115,38 @@ document.addEventListener('DOMContentLoaded', function() {
   // Enhance poster cards
   setTimeout(enhancePosterCards, 3000);
 });
+
+function addGameDetailsBackTransition() {
+  let replayingBackClick = false;
+
+  document.addEventListener('click', event => {
+    if (replayingBackClick || event.defaultPrevented) return;
+
+    const backButton = event.target.closest('#download-tab #details-view button, #download-tab #details-view [role="button"]');
+    if (!backButton || !/\bback\b/i.test(backButton.textContent)) return;
+
+    const detailsView = backButton.closest('#details-view');
+    if (!detailsView || detailsView.classList.contains('details-view--leaving')) return;
+
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reducedMotion) return;
+
+    // Pause the app's back handler briefly, so the detail view can animate out
+    // before React hides it and restores the catalogue.
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    detailsView.classList.add('details-view--leaving');
+    backButton.setAttribute('aria-disabled', 'true');
+
+    window.setTimeout(() => {
+      detailsView.classList.remove('details-view--leaving');
+      backButton.removeAttribute('aria-disabled');
+      replayingBackClick = true;
+      backButton.click();
+      replayingBackClick = false;
+    }, 360);
+  }, true);
+}
 
 const gameCollections = [
   ['Borderlands', ['8980', '49520', '261640', '330830', '397540']],
@@ -385,7 +418,7 @@ function addFooterOtherLinks() {
   column.dataset.footerOther = 'true';
   const heading = document.createElement('h4');
   heading.className = 'text-white font-semibold mb-3 text-sm uppercase tracking-wide font-orbitron';
-  heading.textContent = 'Other';
+  heading.textContent = 'Others';
   const quickLinksHeading = footerGrid.querySelector('h4');
   if (quickLinksHeading) heading.style.color = getComputedStyle(quickLinksHeading).color;
   const links = document.createElement('ul');

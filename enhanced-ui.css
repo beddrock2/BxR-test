@@ -1,5 +1,20 @@
 /* Enhanced UI for Download Tab (v1.0.1) */
 
+/* Let the game-details screen leave smoothly before the catalogue returns. */
+#download-tab #details-view.details-view--leaving {
+  pointer-events: none;
+  animation: download-details-leave .36s cubic-bezier(.4, 0, .2, 1) both;
+}
+
+@keyframes download-details-leave {
+  from { opacity: 1; transform: translateX(0); filter: blur(0); }
+  to { opacity: 0; transform: translateX(28px); filter: blur(3px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #download-tab #details-view.details-view--leaving { animation: none; }
+}
+
 /* Browser Games tab */
 .games-tab {
   position: relative;
