@@ -118,6 +118,35 @@ document.addEventListener('DOMContentLoaded', function() {
 
 function addGameDetailsBackTransition() {
   let replayingBackClick = false;
+  let observedDetailsView;
+  let detailsObserver;
+  let detailsViewFinder;
+
+  const watchDetailsView = () => {
+    const detailsView = document.querySelector('#download-tab #details-view');
+    if (!detailsView || detailsView === observedDetailsView) return;
+
+    detailsViewFinder?.disconnect();
+    detailsObserver?.disconnect();
+    observedDetailsView = detailsView;
+    detailsObserver = new MutationObserver(mutations => {
+      const wasJustOpened = mutations.some(mutation =>
+        mutation.attributeName === 'class' && /(^|\s)hidden(\s|$)/.test(mutation.oldValue || ''));
+      if (!wasJustOpened || detailsView.classList.contains('hidden')) return;
+
+      requestAnimationFrame(() => detailsView.classList.add('details-view--entering'));
+    });
+    detailsObserver.observe(detailsView, { attributes: true, attributeOldValue: true, attributeFilter: ['class'] });
+    detailsView.addEventListener('animationend', event => {
+      if (event.animationName === 'download-details-enter') {
+        detailsView.classList.remove('details-view--entering');
+      }
+    });
+  };
+
+  detailsViewFinder = new MutationObserver(watchDetailsView);
+  detailsViewFinder.observe(document.body, { childList: true, subtree: true });
+  watchDetailsView();
 
   document.addEventListener('click', event => {
     if (replayingBackClick || event.defaultPrevented) return;
@@ -144,7 +173,7 @@ function addGameDetailsBackTransition() {
       replayingBackClick = true;
       backButton.click();
       replayingBackClick = false;
-    }, 360);
+    }, 520);
   }, true);
 }
 
@@ -314,10 +343,12 @@ function renderCollectionsPage() {
     if (!appId) return;
     const card = document.createElement('button');
     card.type = 'button';
-    card.className = 'poster-card collection-game-card';
+    // Match the Download catalogue card exactly; only the click destination differs.
+    card.className = 'poster-card';
+    card.dataset.openDetails = '';
     card.dataset.game = game.name;
     card.style.setProperty('--cover', `url('https://cdn.akamai.steamstatic.com/steam/apps/${appId}/library_600x900.jpg')`);
-    card.style.animationDelay = `${index * 45}ms`;
+    card.style.animationDelay = `${index * 65}ms`;
     const tag = document.createElement('span');
     tag.className = 'tag';
     tag.textContent = game.genre || 'PC game';
@@ -330,10 +361,29 @@ function renderCollectionsPage() {
     const description = document.createElement('p');
     description.textContent = game.description || '';
     copy.append(gameTitle, description);
+    const genreLabels = [
+      ['Action', /\baction\b/i], ['Adventure', /\badventure\b/i], ['Horror', /\bhorror\b/i], ['Indie', /\bindie\b/i],
+      ['RPG', /\brpg\b/i], ['Survival', /\bsurvival\b/i], ['Sandbox', /\bsandbox\b/i], ['Puzzle', /\bpuzzle\b/i],
+      ['Platformer', /\bplatformer\b/i], ['Simulation', /\bsimulation\b/i], ['Shooter', /\bshooter\b/i], ['Strategy', /\bstrategy\b/i],
+      ['Co-op', /\bco-op\b/i], ['Racing', /\bracing\b/i], ['Sports', /\bsports\b/i], ['Physics', /\bphysics\b/i],
+      ['Western', /\bwestern\b/i], ['Open-world', /\bopen-world\b/i], ['Battle Royale', /\bbattle royale\b/i], ['Roguelike', /\broguelike\b/i], ['MOBA', /\bmoba\b/i]
+    ].filter(([, pattern]) => pattern.test(game.genre || '')).map(([label]) => label);
+    tag.className = 'poster-genres';
+    tag.replaceChildren(...(genreLabels.length ? genreLabels : [game.genre || 'PC game']).map(label => {
+      const chip = document.createElement('span');
+      chip.className = 'poster-genre';
+      chip.textContent = label;
+      return chip;
+    }));
+    gameTitle.after(tag);
+    const meta = document.createElement('div');
+    meta.className = 'poster-meta';
+    meta.innerHTML = '<span class="poster-size"><span class="poster-size-icon" aria-hidden="true"></span><span>SIZE UNAVAILABLE</span></span>';
+    copy.append(meta);
     const action = document.createElement('span');
     action.className = 'view-label';
     action.textContent = 'View game →';
-    card.append(tag, cover, copy, action);
+    card.append(cover, copy, action);
     card.addEventListener('click', () => openCollectionGame(game.name));
     grid.appendChild(card);
   });
